@@ -1,9 +1,12 @@
 {
   "rewrites": [
     {
+      "source": "/storage/:path*",
+      "destination": "https://rahaa-platform-production.up.railway.app/storage/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
   ]
 }
-
