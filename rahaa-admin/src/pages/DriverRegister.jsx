@@ -288,17 +288,17 @@ export const DriverRegister = () => {
 
       const res = await api.registerDriver(formData);
 
-      setToken(res.token);
-      setCurrentUser(res.user);
-
+      // Do NOT auto-login unapproved drivers — show clear manual admin verification confirmation
       setStatusMessage({
         type: 'success',
-        text: 'تم تسجيل حساب السائق بنجاح في قاعدة البيانات! حالة الحساب الحالية: قيد مراجعة المشرف الإداري. جاري نقلك إلى لوحة السائق...',
+        text:
+          res?.message ||
+          'تم رفع بياناتك ووثائقك بنجاح إلى إدارة راحة! حسابك الآن قيد المراجعة والتحقق اليدوي، ويمكنك تسجيل الدخول فور اعتماد الإدارة لطلبك.',
       });
 
       setTimeout(() => {
-        navigate(getDriverPortalRoute(res.user), { replace: true });
-      }, 1500);
+        navigate('/login', { replace: true });
+      }, 3200);
     } catch (err) {
       const serverErrors = err?.data?.errors;
       if (serverErrors) {

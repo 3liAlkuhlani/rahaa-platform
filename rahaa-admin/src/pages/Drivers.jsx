@@ -422,27 +422,113 @@ export const Drivers = () => {
                   </div>
                 </div>
 
-                {/* Documents */}
+                {/* Uploaded Photos & Verification Documents (Manual Admin Review) */}
                 <div>
                   <h3 className="font-cairo font-bold text-sm text-rahaa-navy mb-2 flex items-center gap-1.5">
                     <FileCheck className="w-4 h-4 text-emerald-600" />
-                    <span>الوثائق المرفوعة</span>
+                    <span>الوثائق والصور المرفوعة للتحقق اليدوي</span>
                   </h3>
-                  {(detailsDriver.verification_documents || []).length === 0 ? (
-                    <div className="p-3 rounded-xl bg-rahaa-bg text-rahaa-text-subtle text-center">
-                      لا توجد وثائق مرفوعة إضافية
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {detailsDriver.verification_documents.map((doc) => (
-                        <div key={doc.id} className="p-3 rounded-xl bg-rahaa-bg border border-rahaa-border flex items-center justify-between">
-                          <span className="font-cairo font-bold text-rahaa-navy">{doc.document_type}</span>
-                          <span className="text-[11px] font-bold text-rahaa-blue">{doc.status}</span>
+                  {(() => {
+                    const storageBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/api\/?$/, '');
+                    const toPhotoUrl = (path) => {
+                      if (!path) return null;
+                      if (/^https?:\/\//i.test(path)) return path;
+                      const clean = String(path).replace(/^\/+/, '').replace(/^storage\//, '');
+                      return `${storageBase}/storage/${clean}`;
+                    };
+                    const profilePhotos = [
+                      { label: 'رخصة القيادة', path: detailsDriver.driver_profile?.license_photo },
+                      { label: 'صورة السيلفي للوجه', path: detailsDriver.driver_profile?.selfie_photo },
+                      { label: 'صورة المركبة (أمامية)', path: detailsDriver.driver_profile?.car_front_photo },
+                      { label: 'صورة المركبة (خلفية)', path: detailsDriver.driver_profile?.car_back_photo },
+                    ].filter((item) => Boolean(item.path));
+
+                    if (profilePhotos.length === 0 && (detailsDriver.verification_documents || []).length === 0) {
+                      return (
+                        <div className="p-3 rounded-xl bg-rahaa-bg text-rahaa-text-subtle text-center">
+                          لا توجد صور أو وثائق مرفوعة لهذا السائق
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      );
+                    }
+
+                    return (
+                      <div className="space-y-3">
+                        {profilePhotos.length > 0 && (
+                          <div className="grid grid-cols-2 gap-3">
+                            {profilePhotos.map((item, idx) => {
+                              const url = toPhotoUrl(item.path);
+                              return (
+                                <a
+                                  key={idx}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="block rounded-2xl border border-rahaa-border bg-rahaa-bg overflow-hidden hover:border-rahaa-blue transition-colors"
+                                >
+                                  <img
+                                    src={url}
+                                    alt={item.label}
+                                    className="w-full h-32 object-cover bg-slate-100"
+                                  />
+                                  <div className="px-2.5 py-1.5 text-[11px] font-cairo font-bold text-rahaa-navy text-center">
+                                    {item.label}
+                                  </div>
+                                </a>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {(detailsDriver.verification_documents || []).length > 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {detailsDriver.verification_documents.map((doc) => (
+                              <div key={doc.id} className="p-2.5 rounded-xl bg-rahaa-bg border border-rahaa-border flex items-center justify-between">
+                                <span className="font-cairo font-bold text-rahaa-navy">{doc.document_type}</span>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  doc.status === 'approved'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : doc.status === 'rejected'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-amber-100 text-amber-700'
+                                }`}>
+                                  {doc.status === 'approved' ? 'معتمدة' : doc.status === 'rejected' ? 'مرفوضة' : 'بانتظار المراجعة'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
+
+                {/* Direct Manual Approve / Reject Controls inside Details Modal */}
+                {detailsDriver.status !== 'banned' && detailsDriver.driver_profile?.status !== 'approved' && (
+                  <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-rahaa-border">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleApprove(detailsDriver);
+                        setDetailsDriver(null);
+                      }}
+                      className="flex-1 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-cairo font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>اعتماد السائق وتفعيل الحساب</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleReject(detailsDriver);
+                        setDetailsDriver(null);
+                      }}
+                      className="flex-1 h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-cairo font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      <span>رفض الطلب مع ذكر السبب</span>
+                    </button>
+                  </div>
+                )}
 
                 {/* Recent Trips */}
                 <div>
@@ -460,14 +546,14 @@ export const Drivers = () => {
                         <div key={t.id} className="p-3 rounded-xl bg-rahaa-bg border border-rahaa-border flex items-center justify-between">
                           <div>
                             <div className="font-cairo font-bold text-rahaa-navy">
-                              #{t.id} • {t.pickup_address} ← {t.dropoff_address}
+                              #{t.id} • {t.pickup_name || t.pickup_address} ← {t.dropoff_name || t.dropoff_address}
                             </div>
                             <div className="text-[11px] text-rahaa-text-subtle">
                               الراكب: {t.passenger?.name || '—'}
                             </div>
                           </div>
                           <div className="font-cairo font-bold text-rahaa-blue">
-                            {Number(t.fare || 0).toLocaleString()} ر.ي
+                            {Number(t.final_fare ?? t.fare ?? 0).toLocaleString()} ر.ي
                           </div>
                         </div>
                       ))}

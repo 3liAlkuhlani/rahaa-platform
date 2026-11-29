@@ -394,7 +394,7 @@ class AdminController extends Controller
     }
 
     /**
-     * Approve Driver
+     * Approve Driver (also approves driver_services, vehicles, and verification_documents atomically)
      */
     public function approveDriver(Request $request, $id)
     {
@@ -405,31 +405,46 @@ class AdminController extends Controller
             return response()->json(['success' => false, 'message' => 'ملف السائق غير موجود'], 404);
         }
 
-        $user->status = 'active';
-        $user->save();
+        DB::transaction(function () use ($user, $admin, $request) {
+            $user->status = 'active';
+            $user->save();
 
-        $user->driverProfile->status = 'approved';
-        $user->driverProfile->rejection_reason = null;
-        $user->driverProfile->save();
+            $user->driverProfile->status = 'approved';
+            $user->driverProfile->rejection_reason = null;
+            $user->driverProfile->save();
 
-        AdminLog::create([
-            'admin_id' => $admin->id,
-            'action' => 'driver_approved',
-            'target_type' => 'DriverProfile',
-            'target_id' => $user->driverProfile->id,
-            'details' => "تم اعتماد السائق {$user->name} بنجاح",
-            'ip_address' => $request->ip(),
-        ]);
+            \App\Models\DriverService::where('user_id', $user->id)
+                ->update(['status' => 'approved']);
+
+            \App\Models\Vehicle::where('owner_id', $user->id)
+                ->update(['status' => 'approved', 'is_available' => true]);
+
+            \App\Models\VerificationDocument::where('user_id', $user->id)
+                ->update([
+                    'status' => 'approved',
+                    'verified_by' => $admin->id,
+                    'verified_at' => now(),
+                ]);
+
+            AdminLog::create([
+                'admin_id' => $admin->id,
+                'action' => 'driver_approved',
+                'target_type' => 'DriverProfile',
+                'target_id' => $user->driverProfile->id,
+                'details' => "تم التحقق اليدوي واعتماد السائق {$user->name} ومركباته ووثائقه بنجاح",
+                'ip_address' => $request->ip(),
+            ]);
+        });
 
         return response()->json([
             'success' => true,
-            'message' => "تم اعتماد حساب السائق ({$user->name}) بنجاح ويمكنه الآن استقبال الرحلات",
-            'driver' => $user->fresh(['driverProfile']),
+            'message' => "تم اعتماد حساب السائق ({$user->name}) ومركباته بنجاح ويمكنه الآن تسجيل الدخول واستقبال الرحلات",
+            'driver' => $user->fresh(['driverProfile', 'driverServices', 'vehicles', 'verificationDocuments']),
         ]);
     }
 
     /**
-     * Reject Driver
+     * Reject Driver (also rejects pending services/vehicles/documents and revokes tokens)
      */
     public function rejectDriver(Request $request, $id)
     {
@@ -442,26 +457,43 @@ class AdminController extends Controller
 
         $reason = $request->input('reason', 'البيانات أو الوثائق المرفقة غير واضحة أو غير مستوفية للشروط');
 
-        $user->status = 'rejected';
-        $user->save();
+        DB::transaction(function () use ($user, $admin, $reason, $request) {
+            $user->status = 'rejected';
+            $user->save();
+            $user->tokens()->delete();
 
-        $user->driverProfile->status = 'rejected';
-        $user->driverProfile->rejection_reason = $reason;
-        $user->driverProfile->save();
+            $user->driverProfile->status = 'rejected';
+            $user->driverProfile->rejection_reason = $reason;
+            $user->driverProfile->save();
 
-        AdminLog::create([
-            'admin_id' => $admin->id,
-            'action' => 'driver_rejected',
-            'target_type' => 'DriverProfile',
-            'target_id' => $user->driverProfile->id,
-            'details' => "تم رفض السائق {$user->name}. السبب: {$reason}",
-            'ip_address' => $request->ip(),
-        ]);
+            \App\Models\DriverService::where('user_id', $user->id)
+                ->update(['status' => 'rejected']);
+
+            \App\Models\Vehicle::where('owner_id', $user->id)
+                ->update(['status' => 'rejected', 'is_available' => false]);
+
+            \App\Models\VerificationDocument::where('user_id', $user->id)
+                ->update([
+                    'status' => 'rejected',
+                    'notes' => $reason,
+                    'verified_by' => $admin->id,
+                    'verified_at' => now(),
+                ]);
+
+            AdminLog::create([
+                'admin_id' => $admin->id,
+                'action' => 'driver_rejected',
+                'target_type' => 'DriverProfile',
+                'target_id' => $user->driverProfile->id,
+                'details' => "تم رفض السائق {$user->name}. السبب: {$reason}",
+                'ip_address' => $request->ip(),
+            ]);
+        });
 
         return response()->json([
             'success' => true,
             'message' => "تم رفض طلب السائق ({$user->name})",
-            'driver' => $user->fresh(['driverProfile']),
+            'driver' => $user->fresh(['driverProfile', 'driverServices', 'vehicles', 'verificationDocuments']),
         ]);
     }
 

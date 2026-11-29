@@ -116,6 +116,31 @@ class AuthController extends Controller
             ], 403);
         }
 
+        // Enforce manual Admin verification for drivers before granting login access
+        if ($user->role === 'driver') {
+            $driverProf = $user->driverProfile;
+            $effectiveDriverStatus = $driverProf?->status ?? $user->status;
+
+            if ($user->status === 'pending' || $effectiveDriverStatus === 'pending') {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DRIVER_PENDING_APPROVAL',
+                    'message' => 'تم استلام بياناتك ووثائقك بنجاح، وحسابك الآن قيد المراجعة والتحقق اليدوي من قبل الإدارة. يمكنك تسجيل الدخول فور اعتماد الحساب.',
+                ], 403);
+            }
+
+            if ($user->status === 'rejected' || $effectiveDriverStatus === 'rejected') {
+                $reason = $driverProf?->rejection_reason
+                    ? " السبب: {$driverProf->rejection_reason}"
+                    : '';
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DRIVER_REJECTED',
+                    'message' => "عذراً، تم رفض طلب تسجيلك كسائق من قبل الإدارة.{$reason}",
+                ], 403);
+            }
+        }
+
         // Fetch user profile based on role
         $profile = null;
         $driverServices = [];
@@ -404,7 +429,7 @@ class AuthController extends Controller
                 'status' => 'pending',
             ]);
 
-            \App\Models\Vehicle::create([
+            $vehicle = \App\Models\Vehicle::create([
                 'owner_id' => $user->id,
                 'service_type' => $chosenService,
                 'make' => explode(' ', $cleanModel)[0] ?: 'تويوتا',
@@ -416,18 +441,37 @@ class AuthController extends Controller
                 'max_payload_kg' => $request->input('max_payload_kg'),
                 'daily_rate' => $request->input('daily_rate'),
                 'status' => 'pending',
-                'is_available' => true,
+                'is_available' => false,
             ]);
+
+            // Record all uploaded documents in verification_documents for Admin manual review
+            $docsToCreate = [
+                ['document_type' => 'driving_license', 'file_path' => $licensePath],
+                ['document_type' => 'selfie_identity', 'file_path' => $selfiePath],
+                ['document_type' => 'vehicle_front', 'file_path' => $carFrontPath],
+            ];
+            if ($carBackPath) {
+                $docsToCreate[] = ['document_type' => 'vehicle_back', 'file_path' => $carBackPath];
+            }
+
+            foreach ($docsToCreate as $doc) {
+                \App\Models\VerificationDocument::create([
+                    'user_id' => $user->id,
+                    'vehicle_id' => $vehicle->id,
+                    'document_type' => $doc['document_type'],
+                    'file_path' => $doc['file_path'],
+                    'status' => 'pending',
+                ]);
+            }
 
             return [$user, $profile];
         });
 
-        $token = $user->createToken('driver-access-token', ['driver'])->plainTextToken;
-
+        // Do NOT issue an active session token before manual Admin approval
         return response()->json([
             'success' => true,
-            'message' => 'تم إنشاء حساب السائق بنجاح وهو الآن قيد مراجعة واعتماد المشرف الإداري',
-            'token' => $token,
+            'requires_admin_approval' => true,
+            'message' => 'تم رفع بياناتك ووثائقك بنجاح إلى إدارة راحة، وحسابك الآن قيد المراجعة والتحقق اليدوي. سيتم تفعيل حسابك فور الاعتماد.',
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
