@@ -319,3 +319,15 @@
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
+
+/* Hide Netlify Drawer preview overlay so it never covers app navigation or buttons */
+#netlify-drawer,
+[id*="netlify-drawer"],
+[class*="netlify-drawer"],
+[data-netlify-drawer],
+iframe[src*="netlify.com/drawer"],
+iframe[title*="Netlify"] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
