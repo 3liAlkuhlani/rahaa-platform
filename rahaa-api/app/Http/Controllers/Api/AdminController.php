@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class AdminController extends Controller
@@ -422,8 +423,7 @@ class AdminController extends Controller
             \App\Models\VerificationDocument::where('user_id', $user->id)
                 ->update([
                     'status' => 'approved',
-                    'verified_by' => $admin->id,
-                    'verified_at' => now(),
+                    'notes' => "تم الاعتماد بواسطة {$admin->name}",
                 ]);
 
             AdminLog::create([
@@ -476,8 +476,6 @@ class AdminController extends Controller
                 ->update([
                     'status' => 'rejected',
                     'notes' => $reason,
-                    'verified_by' => $admin->id,
-                    'verified_at' => now(),
                 ]);
 
             AdminLog::create([

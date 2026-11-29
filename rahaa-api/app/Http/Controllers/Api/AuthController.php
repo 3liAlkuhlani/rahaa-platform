@@ -458,9 +458,10 @@ class AuthController extends Controller
                 \App\Models\VerificationDocument::create([
                     'user_id' => $user->id,
                     'vehicle_id' => $vehicle->id,
+                    'service_type' => $chosenService,
                     'document_type' => $doc['document_type'],
                     'file_path' => $doc['file_path'],
-                    'status' => 'pending',
+                    'status' => 'under_review',
                 ]);
             }
 
