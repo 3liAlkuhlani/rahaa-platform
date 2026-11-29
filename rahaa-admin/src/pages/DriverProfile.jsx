@@ -1,22 +1,68 @@
-import React, { useState } from 'react';
-import { Phone, Car, FileCheck, Star, CheckCircle2, LogOut } from 'lucide-react';
-import { getCurrentUser } from '../services/api';
+import React, { useState, useEffect } from 'react';
+import { Phone, Car, FileCheck, Star, CheckCircle2, AlertCircle, LogOut } from 'lucide-react';
+import { api, getCurrentUser, setCurrentUser } from '../services/api';
 import { LogoutConfirmModal } from '../components/common/LogoutConfirmModal';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 
+const VEHICLE_CATEGORY_LABELS = {
+  economy: 'راحة توفير',
+  comfort: 'راحة بلس',
+  vip: 'VIP فاخرة',
+  family: 'عائلية',
+};
+
 export const DriverProfile = () => {
-  const currentUser = getCurrentUser();
-  const [phone, setPhone] = useState(currentUser?.phone || '772223344');
-  const [vehiclePlate, setVehiclePlate] = useState(
-    currentUser?.profile?.vehicle_plate || '12450 / 1'
-  );
+  const [currentUser, setUserState] = useState(() => getCurrentUser());
+  const [phone, setPhone] = useState(currentUser?.phone || '');
+  const [vehiclePlate, setVehiclePlate] = useState(currentUser?.profile?.vehicle_plate || '');
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [isSaved, setIsSaved] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
-  const handleSave = (e) => {
+  // Sync fresh driver profile & vehicle info directly from Backend DB on mount
+  useEffect(() => {
+    let mounted = true;
+    api
+      .me()
+      .then((res) => {
+        if (mounted && res?.user) {
+          setUserState(res.user);
+          setCurrentUser(res.user);
+          setPhone(res.user.phone || '');
+          setVehiclePlate(res.user.profile?.vehicle_plate || res.user.vehicles?.[0]?.plate_number || '');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 2500);
+    setErrorMsg('');
+    setIsSaved(false);
+    setSaving(true);
+    try {
+      const res = await api.updateProfile({
+        name: currentUser?.name || '',
+        phone: phone.trim(),
+        vehicle_plate: vehiclePlate.trim(),
+      });
+      if (res?.user) {
+        setUserState(res.user);
+        setCurrentUser(res.user);
+        setPhone(res.user.phone || '');
+        setVehiclePlate(res.user.profile?.vehicle_plate || '');
+      }
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    } catch (err) {
+      setErrorMsg(err.message || 'تعذر حفظ التعديلات في الخادم');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -29,7 +75,7 @@ export const DriverProfile = () => {
         <div className="space-y-1 text-center sm:text-right">
           <div className="flex items-center justify-center sm:justify-start gap-2">
             <h1 className="text-xl font-bold font-cairo text-rahaa-navy">
-              الكابتن / {currentUser?.name || 'صالح علي الحميري'}
+              الكابتن / {currentUser?.name || 'كابتن راحة'}
             </h1>
             <span className="p-1 rounded-full bg-rahaa-emerald-bg text-rahaa-emerald" title="سائق موثق ومعتمد">
               <CheckCircle2 className="w-4 h-4" />
@@ -41,24 +87,35 @@ export const DriverProfile = () => {
           <div className="flex items-center justify-center sm:justify-start gap-2 pt-1 text-xs font-cairo">
             <span className="flex items-center gap-1 text-rahaa-orange font-bold bg-rahaa-orange-light px-2.5 py-0.5 rounded-full">
               <Star className="w-3.5 h-3.5 fill-current" />
-              <span>{currentUser?.profile?.rating || '4.95'}</span>
+              <span>{currentUser?.profile?.rating ?? '5.0'}</span>
             </span>
-            <span className="text-rahaa-text-subtle font-tajawal">كابتن معتمد في صنعاء</span>
+            <span className="text-rahaa-text-subtle font-tajawal">كابتن مسجل في راحة - صنعاء</span>
           </div>
         </div>
 
         <div className="sm:mr-auto p-4 rounded-2xl bg-rahaa-emerald-bg border border-rahaa-emerald/25 text-center">
           <div className="text-[11px] font-cairo text-rahaa-emerald font-semibold">حالة الحساب</div>
           <div className="text-sm font-bold font-cairo text-rahaa-emerald">
-            {currentUser?.status === 'pending' ? 'قيد المراجعة' : 'نشط ومعتمد'}
+            {currentUser?.profile?.status === 'pending' || currentUser?.status === 'pending'
+              ? 'قيد المراجعة'
+              : currentUser?.profile?.status === 'rejected'
+              ? 'مرفوض'
+              : 'نشط ومعتمد'}
           </div>
         </div>
       </div>
 
+      {errorMsg && (
+        <div className="p-4 rounded-2xl bg-rahaa-rose-bg border border-rahaa-rose/30 text-rahaa-rose text-xs font-cairo flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
       {isSaved && (
         <div className="p-4 rounded-2xl bg-rahaa-emerald-bg border border-rahaa-emerald/30 text-rahaa-emerald text-xs font-cairo flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" />
-          <span>تم حفظ تحديثات ملف الكابتن بنجاح</span>
+          <span>تم حفظ تحديثات ملف الكابتن في قاعدة البيانات بنجاح</span>
         </div>
       )}
 
@@ -79,19 +136,19 @@ export const DriverProfile = () => {
             <div className="flex items-center justify-center gap-3 p-3.5 rounded-2xl bg-rahaa-bg border border-rahaa-border text-center shadow-2xs">
               <span className="text-rahaa-text-muted font-tajawal">طراز السيارة:</span>
               <span className="font-cairo font-bold text-sm text-rahaa-navy">
-                {currentUser?.profile?.vehicle_model || 'تويوتا كورولا 2022'}
+                {currentUser?.profile?.vehicle_model || currentUser?.vehicles?.[0]?.model || '—'}
               </span>
             </div>
 
             <div className="flex items-center justify-center gap-3 p-3.5 rounded-2xl bg-rahaa-bg border border-rahaa-border text-center shadow-2xs">
               <span className="text-rahaa-text-muted font-tajawal">رقم اللوحة:</span>
-              <span className="font-mono font-bold text-sm text-rahaa-navy">{vehiclePlate}</span>
+              <span className="font-mono font-bold text-sm text-rahaa-navy">{vehiclePlate || '—'}</span>
             </div>
 
             <div className="flex items-center justify-center gap-3 p-3.5 rounded-2xl bg-rahaa-bg border border-rahaa-border text-center shadow-2xs">
               <span className="text-rahaa-text-muted font-tajawal">الفئة المعتمدة:</span>
               <span className="font-cairo font-bold text-xs text-rahaa-blue bg-rahaa-blue-light px-3 py-1 rounded-full">
-                راحة بلس
+                {VEHICLE_CATEGORY_LABELS[currentUser?.profile?.vehicle_type] || currentUser?.profile?.vehicle_type || 'راحة بلس'}
               </span>
             </div>
           </div>
@@ -170,9 +227,10 @@ export const DriverProfile = () => {
 
         <button
           type="submit"
-          className="h-11 px-6 bg-rahaa-blue hover:bg-rahaa-blue-hover text-white font-cairo font-bold text-xs rounded-xl shadow-sm transition-all"
+          disabled={saving}
+          className="h-11 px-6 bg-rahaa-blue hover:bg-rahaa-blue-hover text-white font-cairo font-bold text-xs rounded-xl shadow-sm transition-all disabled:opacity-60"
         >
-          حفظ التغييرات
+          {saving ? 'جاري الحفظ...' : 'حفظ التغييرات'}
         </button>
       </form>
 

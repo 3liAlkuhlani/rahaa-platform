@@ -1,23 +1,60 @@
-import React, { useState } from 'react';
-import { User, Phone, LogOut, CheckCircle2 } from 'lucide-react';
-import { getCurrentUser } from '../services/api';
+import React, { useState, useEffect } from 'react';
+import { User, Phone, LogOut, CheckCircle2, AlertCircle } from 'lucide-react';
+import { api, getCurrentUser, setCurrentUser } from '../services/api';
 import { LogoutConfirmModal } from '../components/common/LogoutConfirmModal';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 
 export const PassengerProfile = () => {
-  const currentUser = getCurrentUser();
-  const [name, setName] = useState(currentUser?.name || 'محمد أحمد الصنعاني');
-  const [phone, setPhone] = useState(currentUser?.phone || '771234567');
+  const [user, setUser] = useState(() => getCurrentUser());
+  const [name, setName] = useState(user?.name || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
-  const handleSave = (e) => {
+  // Sync fresh passenger profile from Backend DB on mount
+  useEffect(() => {
+    let mounted = true;
+    api
+      .me()
+      .then((res) => {
+        if (mounted && res?.user) {
+          setUser(res.user);
+          setCurrentUser(res.user);
+          setName(res.user.name || '');
+          setPhone(res.user.phone || '');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
+    setErrorMsg('');
+    setSavedSuccess(false);
+    setSaving(true);
+    try {
+      const res = await api.updateProfile({ name: name.trim(), phone: phone.trim() });
+      if (res?.user) {
+        setUser(res.user);
+        setCurrentUser(res.user);
+        setName(res.user.name || '');
+        setPhone(res.user.phone || '');
+      }
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3000);
+    } catch (err) {
+      setErrorMsg(err.message || 'تعذر حفظ التعديلات في الخادم');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const walletBalance = Number(currentUser?.profile?.wallet_balance ?? 4500).toLocaleString();
+  const walletBalance = Number(user?.profile?.wallet_balance ?? 0).toLocaleString();
 
   return (
     <div className="max-w-3xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6" dir="rtl">
@@ -47,10 +84,17 @@ export const PassengerProfile = () => {
         </div>
       </div>
 
+      {errorMsg && (
+        <div className="p-4 rounded-2xl bg-rahaa-rose-bg border border-rahaa-rose/30 text-rahaa-rose text-xs font-cairo flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
       {savedSuccess && (
         <div className="p-4 rounded-2xl bg-rahaa-emerald-bg border border-rahaa-emerald/30 text-rahaa-emerald text-xs font-cairo flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" />
-          <span>تم حفظ تعديلات الملف الشخصي بنجاح</span>
+          <span>تم حفظ تعديلات الملف الشخصي في قاعدة البيانات بنجاح</span>
         </div>
       )}
 
@@ -89,9 +133,10 @@ export const PassengerProfile = () => {
 
         <button
           type="submit"
-          className="h-11 px-6 bg-rahaa-blue hover:bg-rahaa-blue-hover text-white font-cairo font-bold text-xs rounded-xl shadow-sm transition-all"
+          disabled={saving}
+          className="h-11 px-6 bg-rahaa-blue hover:bg-rahaa-blue-hover text-white font-cairo font-bold text-xs rounded-xl shadow-sm transition-all disabled:opacity-60"
         >
-          حفظ التغييرات
+          {saving ? 'جاري الحفظ...' : 'حفظ التغييرات'}
         </button>
       </form>
 

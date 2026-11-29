@@ -488,6 +488,83 @@ class AuthController extends Controller
     }
 
     /**
+     * Update Current Authenticated User Profile (Passenger or Driver)
+     */
+    public function updateProfile(Request $request)
+    {
+        $user = $request->user();
+
+        $cleanName = $request->has('name') ? trim((string) $request->input('name')) : $user->name;
+        $cleanPhone = $request->has('phone')
+            ? preg_replace('/\D/', '', $this->normalizeArabicDigits((string) $request->input('phone')))
+            : $user->phone;
+
+        $input = array_merge($request->all(), [
+            'name' => $cleanName,
+            'phone' => $cleanPhone,
+        ]);
+
+        $validator = Validator::make($input, [
+            'name' => 'required|string|min:3|max:100',
+            'phone' => ['required', 'string', 'regex:/^7[0-9]{8}$/', 'unique:users,phone,' . $user->id],
+            'email' => 'nullable|email|unique:users,email,' . $user->id,
+            'vehicle_plate' => 'nullable|string|min:2|max:30',
+            'vehicle_model' => 'nullable|string|min:2|max:60',
+            'vehicle_color' => 'nullable|string|max:30',
+        ], [
+            'name.required' => 'يرجى إدخال الاسم الكامل',
+            'name.min' => 'يجب أن يتكون الاسم من 3 أحرف على الأقل',
+            'phone.required' => 'يرجى إدخال رقم الهاتف',
+            'phone.regex' => 'يرجى إدخال رقم هاتف صحيح مكون من 9 أرقام ويبدأ بالرقم 7',
+            'phone.unique' => 'رقم الهاتف هذا مسجل بالفعل لحساب آخر',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        DB::transaction(function () use ($user, $cleanName, $cleanPhone, $request) {
+            $user->name = $cleanName;
+            $user->phone = $cleanPhone;
+            if ($request->has('email')) {
+                $user->email = $request->filled('email') ? trim((string) $request->input('email')) : null;
+            }
+            $user->save();
+
+            if ($user->role === 'driver' && $user->driverProfile) {
+                $profile = $user->driverProfile;
+                if ($request->filled('vehicle_plate')) {
+                    $profile->vehicle_plate = trim((string) $request->input('vehicle_plate'));
+                }
+                if ($request->filled('vehicle_model')) {
+                    $profile->vehicle_model = trim((string) $request->input('vehicle_model'));
+                }
+                if ($request->filled('vehicle_color')) {
+                    $profile->vehicle_color = trim((string) $request->input('vehicle_color'));
+                }
+                $profile->save();
+
+                if ($request->filled('vehicle_plate')) {
+                    $primaryVehicle = $user->vehicles()->latest()->first();
+                    if ($primaryVehicle) {
+                        $primaryVehicle->plate_number = trim((string) $request->input('vehicle_plate'));
+                        if ($request->filled('vehicle_model')) {
+                            $primaryVehicle->model = trim((string) $request->input('vehicle_model'));
+                        }
+                        $primaryVehicle->save();
+                    }
+                }
+            }
+        });
+
+        return $this->me($request);
+    }
+
+    /**
      * Logout and revoke tokens
      */
     public function logout(Request $request)

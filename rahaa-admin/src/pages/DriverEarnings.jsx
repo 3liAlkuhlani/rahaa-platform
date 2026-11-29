@@ -14,10 +14,10 @@ import {
   TrendingUp,
   Percent,
 } from 'lucide-react';
-import { api, getCurrentUser } from '../services/api';
+import { api, getCurrentUser, setCurrentUser } from '../services/api';
 
 export const DriverEarnings = () => {
-  const currentUser = getCurrentUser();
+  const [currentUser, setUserState] = useState(() => getCurrentUser());
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -35,12 +35,17 @@ export const DriverEarnings = () => {
   const fetchEarningsData = async () => {
     setLoading(true);
     try {
-      const res = await api.getMyTrips();
-      if (res?.trips?.data) {
-        setTrips(res.trips.data);
+      const [tripsRes, meRes] = await Promise.all([
+        api.getMyTrips().catch(() => null),
+        api.me().catch(() => null),
+      ]);
+      if (tripsRes?.trips?.data) {
+        setTrips(tripsRes.trips.data);
       }
-    } catch {
-      // Keep existing state if offline
+      if (meRes?.user) {
+        setUserState(meRes.user);
+        setCurrentUser(meRes.user);
+      }
     } finally {
       setLoading(false);
     }
@@ -76,14 +81,12 @@ export const DriverEarnings = () => {
     setStatusFilter('all');
   };
 
-  // Real financial calculations from driver's trips & profile
+  // Real financial calculations from driver's trips & profile (85% driver share, 15% platform fee)
   const completedTrips = trips.filter((t) => t.status === 'completed');
-  const grossRevenue = completedTrips.reduce((sum, t) => sum + Number(t.fare || 0), 0);
-  const platformFee = Math.round(grossRevenue * 0.1);
-  const netEarnings = Math.round(grossRevenue * 0.9);
-  const walletBalance = Number(
-    currentUser?.profile?.wallet_balance ?? (netEarnings || 18450)
-  );
+  const grossRevenue = completedTrips.reduce((sum, t) => sum + Number(t.final_fare ?? t.fare ?? 0), 0);
+  const platformFee = Math.round(grossRevenue * 0.15);
+  const netEarnings = Math.round(grossRevenue * 0.85);
+  const walletBalance = Number(currentUser?.profile?.wallet_balance ?? netEarnings ?? 0);
   const avgTripEarning =
     completedTrips.length > 0 ? Math.round(netEarnings / completedTrips.length) : 0;
 

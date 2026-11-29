@@ -178,6 +178,11 @@ export const api = {
 
   me: () => request('/auth/me', { method: 'GET' }),
 
+  updateProfile: (data) => request('/auth/profile', {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+
   logout: () => request('/auth/logout', { method: 'POST' }),
 
   // Password Reset via SMS (Passenger & Driver ONLY)

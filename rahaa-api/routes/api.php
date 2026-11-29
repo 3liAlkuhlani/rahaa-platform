@@ -42,6 +42,7 @@ Route::get('/transport/rentals/{id}', [MultiTransportController::class, 'showRen
 Route::middleware('auth:sanctum')->group(function () {
     // Current User Profile & Logout
     Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
 
     // Complaints & Reports submission (Passenger & Driver)
