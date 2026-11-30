@@ -3,6 +3,12 @@
   publish = "dist"
 
 [[redirects]]
+  from = "/api/*"
+  to = "https://rahaa-platform-production.up.railway.app/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/storage/*"
   to = "https://rahaa-platform-production.up.railway.app/storage/:splat"
   status = 200

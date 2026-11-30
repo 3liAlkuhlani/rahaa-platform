@@ -1,2 +1,3 @@
+/api/*  https://rahaa-platform-production.up.railway.app/api/:splat  200!
 /storage/*  https://rahaa-platform-production.up.railway.app/storage/:splat  200!
 /*  /index.html  200

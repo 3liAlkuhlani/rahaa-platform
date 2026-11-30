@@ -44,8 +44,62 @@ export const DriverRegister = () => {
   const selfieInputRef = useRef(null);
   const carInputRef = useRef(null);
 
-  const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB before client-side compression
   const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+  // Compress large phone camera images client-side (max 1280px, JPEG 0.78 -> ~150KB)
+  // Prevents PHP upload_max_filesize / post_max_size (8M) connection drops on Railway
+  const compressImageFile = (file) => {
+    return new Promise((resolve) => {
+      if (!file || !file.type || !file.type.startsWith('image/') || file.size <= 350 * 1024) {
+        resolve(file);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onerror = () => resolve(file);
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onerror = () => resolve(file);
+        img.onload = () => {
+          const MAX_DIM = 1280;
+          let { width, height } = img;
+          if (width > MAX_DIM || height > MAX_DIM) {
+            if (width > height) {
+              height = Math.round((height * MAX_DIM) / width);
+              width = MAX_DIM;
+            } else {
+              width = Math.round((width * MAX_DIM) / height);
+              height = MAX_DIM;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(file);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                resolve(file);
+                return;
+              }
+              const baseName = (file.name || 'photo').replace(/\.[^/.]+$/, '');
+              resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+            },
+            'image/jpeg',
+            0.78
+          );
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  };
 
   // Helper to validate individual file
   const validateFile = (file) => {
@@ -274,16 +328,16 @@ export const DriverRegister = () => {
       }
 
       if (licensePhoto?.file) {
-        formData.append('license_photo', licensePhoto.file);
+        formData.append('license_photo', await compressImageFile(licensePhoto.file));
       }
       if (selfiePhoto?.file) {
-        formData.append('selfie_photo', selfiePhoto.file);
+        formData.append('selfie_photo', await compressImageFile(selfiePhoto.file));
       }
       if (carPhotos.length > 0 && carPhotos[0]?.file) {
-        formData.append('car_front_photo', carPhotos[0].file);
+        formData.append('car_front_photo', await compressImageFile(carPhotos[0].file));
       }
       if (carPhotos.length > 1 && carPhotos[1]?.file) {
-        formData.append('car_back_photo', carPhotos[1].file);
+        formData.append('car_back_photo', await compressImageFile(carPhotos[1].file));
       }
 
       const res = await api.registerDriver(formData);

@@ -155,7 +155,7 @@ async function request(endpoint, options = {}) {
     return data;
   } catch (err) {
     if (err.status) throw err;
-    throw new Error('تعذر الاتصال بالخادم. يرجى التأكد من تشغيل خادم Laravel');
+    throw new Error('تعذر الاتصال بالخادم حالياً. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
   }
 }
 
